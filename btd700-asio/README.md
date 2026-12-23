@@ -17,7 +17,7 @@ To remove it, close programs that use it and run .\uninstall.ps1, or uninstall *
 
 The DLL is not code-signed, so Windows may show an "unknown publisher" or SmartScreen warning.
 
-Installers are kept out of the repository for the time being. Build the DLL directly with CMake/MSVC; see **Build** below.
+**No installers are released in this repository.** The .exe setup and .iss Inno Setup file are deliberately kept out of the repo for the time being. Build the DLL directly with CMake/MSVC and register it with .\install.ps1 (see **Build** below).
 
 ## Before you use it
 
@@ -89,3 +89,4 @@ Not tested: other hosts, long sessions, unplugging or disabling the real output 
 BTD 700 ASIO is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 
 Only three headers of the Steinberg ASIO SDK are used (siosys.h, sio.h, iasiodrv.h); they are not copied into this project. The SDK is licensed under either the proprietary Steinberg ASIO License or GPLv3. Private use is fine. To publish this driver, sign the Steinberg agreement or release it under GPLv3. ASIO is a trademark of Steinberg Media Technologies GmbH. This project is not connected with Sennheiser or Steinberg.
+
