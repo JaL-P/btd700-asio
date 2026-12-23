@@ -41,6 +41,8 @@ std::wstring dataDir() {
   return std::wstring(b) + L"\\BTD700ASIO";
 }
 
+std::wstring logPath() { return dataDir() + L"\\logs\\btd700asio.log"; }
+
 void setLogLevel(LogLevel l) { g_level = (int)l; }
 
 void logf(LogLevel l, const char* fmt, ...) {
@@ -62,7 +64,7 @@ void logf(LogLevel l, const char* fmt, ...) {
   CreateDirectoryW(d.c_str(), nullptr);
   d += L"\\logs";
   CreateDirectoryW(d.c_str(), nullptr);
-  std::wstring f = d + L"\\btd700asio.log";
+  std::wstring f = logPath();
   WIN32_FILE_ATTRIBUTE_DATA fa;
   if (GetFileAttributesExW(f.c_str(), GetFileExInfoStandard, &fa) && (fa.nFileSizeHigh || fa.nFileSizeLow > 1024 * 1024))
     MoveFileExW(f.c_str(), (f + L".1").c_str(), MOVEFILE_REPLACE_EXISTING);

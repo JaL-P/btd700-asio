@@ -25,6 +25,7 @@ enum class LogLevel { Error = 0, Info = 1, Debug = 2 };
 // %LOCALAPPDATA%\BTD700ASIO, or the BTD700ASIO_DATA_DIR environment variable
 // (used by the tests so they never touch the user's settings).
 std::wstring dataDir();
+std::wstring logPath();
 void setLogLevel(LogLevel l);
 void logf(LogLevel l, const char* fmt, ...);
 std::string narrow(const std::wstring& w);
