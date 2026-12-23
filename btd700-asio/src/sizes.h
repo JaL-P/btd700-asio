@@ -43,5 +43,3 @@ inline Grid gridFor(uint32_t rate, int64_t minPeriod, int preferredFrames) {
   return g;
 }
 inline bool sizeValid(const Grid& g, int32_t n) { return n >= g.min && n <= g.max && (n - g.min) % g.step == 0; }
-
-

@@ -25,6 +25,13 @@
 #include "asio_sdk.h"
 #include "backend.h"
 #include "shared.h"
+#include "status.h"
+
+class Engine;
+
+// Extra delay of the USB path beyond the device buffer, in samples. Only a value measured from the device
+// clock belongs here (the log prints that measurement at every start); see DESIGN.md section 9.
+inline constexpr uint32_t kUsbPipelineFrames = 0;
 
 struct Core {
   explicit Core(std::shared_ptr<IPlatform> p) : plat(std::move(p)) {}
@@ -36,7 +43,10 @@ struct Core {
   std::mutex st;
   Config cfg;
   Devices dev;
+  std::wstring inUse;  // ID of the output while buffers exist
   std::string error;
+  StreamStatus stream;           // fixed facts about the open buffers; the worker adds the live ones
+  std::weak_ptr<Engine> engine;  // of those buffers
   std::atomic<bool> hasBuffers{false}, usesShared{false};  // recovery after a loss: sh->lossActive
 
   // Host callbacks for the worker.
@@ -46,10 +56,17 @@ struct Core {
   bool cbValid = false, inHostCall = false;
   std::atomic<bool> quit{false};
 
+  Devices rediscover() {
+    Config c;
+    std::wstring id;
+    { std::lock_guard g(st); c = cfg; id = inUse; }
+    Devices d = plat->discover(c, id);
+    std::lock_guard g(st);
+    dev = d;
+    return d;
+  }
   void setError(const std::string& e) { std::lock_guard g(st); error = e; }
 };
 
 HANDLE startWorker(const std::shared_ptr<Core>& core);  // returns the thread handle
 void stopWorker(Core& core, HANDLE thread);              // never waits for a host that is inside a callback
-
-

@@ -21,8 +21,10 @@
 #include <string>
 
 struct Config {
-  std::wstring renderId, captureId;
+  std::wstring dongle;               // USB instance ID of the chosen dongle, which holds its serial number; empty = automatic
+  std::wstring renderId, captureId;  // manual overrides, stronger than dongle
   bool enableMic = false;   // off by default: a host that opens every input must not open the mic
+  int sampleRate = 48000;   // the rate a host finds; it can still choose another
   int preferredFrames = 0;  // 0 = automatic
   int outputBits = 0;       // 0 = automatic
   bool allowShared = true;
@@ -35,5 +37,3 @@ std::wstring configPath();
 Config loadConfig();
 void ensureConfigFile();  // writes a commented default if there is none
 bool saveConfigValue(const wchar_t* key, const std::wstring& value);
-
-

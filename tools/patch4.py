@@ -1,9 +1,0 @@
-import sys
-p=sys.argv[1]; s=open(p,encoding='utf-8').read()
-i=s.index("- KNOWN BLOCKER:"); j=s.index("- Keep commands quick: run independent slow steps in parallel, except")
-s=s[:i]+"""- OUTPUT STATUS (supersedes the research report where they differ): Voicemeeter has released the BTD 700, and exclusive event-driven output was then measured with silence at 48 kHz/16-bit (probe/lat.cpp, lat.txt). 1 and 2 ms: rejected, 0x88890020. 3 ms (144 frames): opened, 10 s, p99 interval 3.105 ms but ONE 6.901 ms gap, a possible underrun. 4 ms: 10 s, p99 4.111, one 7.987 ms gap. 5 ms: cut short after about 8 s, so inconclusive. None is proven glitch-free yet, and 24-bit, 96 kHz and simultaneous output + mic are still untested. Mic alone ran cleanly at 3 ms.
-- At 14:45:41 the render endpoint became DEVICE_STATE_DISABLED (2) in Windows mid-stream, cause unknown; the USB device and mic stayed up. Events simply stopped (wait timeouts) and Activate then returned 0x88890004 AUDCLNT_E_DEVICE_INVALIDATED. The driver MUST survive this: detect timeouts/invalidation, stop cleanly, never dereference a failed Activate, request a host reset, and recover once the endpoint is active again.
-- Do NOT enable or disable endpoints, or close, kill or reconfigure Voicemeeter or any user app; the lead is asking the user to re-enable the output. Check the endpoint state before each output test. If it is still disabled or busy, test everything else (build, COM/ASIO contract, capture, error handling for disabled and busy devices) and state plainly that glitch-free output sizes are UNMEASURED; then default to 5 ms with 3 ms selectable. Give clear, distinct error messages for 'output disabled in Windows' and 'in use by another app'.
-- Shared mode is fixed at 10 ms on both endpoints. Render accepts 44.1/48 kHz at 16 or packed 24 bit, and 96 kHz at packed 24 bit.
-"""+s[j:]
-open(p,'w',encoding='utf-8',newline='\n').write(s)

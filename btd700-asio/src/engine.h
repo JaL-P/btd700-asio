@@ -141,5 +141,3 @@ class Engine : public std::enable_shared_from_this<Engine> {
   std::vector<uint32_t> hist_;  // 10 us bins
   uint64_t histCount_ = 0;
 };
-
-

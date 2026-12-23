@@ -94,5 +94,3 @@ struct EngineShared {
     return true;
   }
 };
-
-

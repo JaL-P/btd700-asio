@@ -21,7 +21,9 @@
 #include <process.h>
 #include <algorithm>
 #include "core.h"
+#include "engine.h"
 #include "log.h"
+#include "repeats.h"
 
 namespace {
 
@@ -30,6 +32,8 @@ constexpr ULONGLONG kStableMs = 10000;  // a stream that ran this long counts as
 struct Worker {
   std::shared_ptr<Core> c;
   EngineShared& sh;
+  StatusPublisher status;
+  Repeats late, hostLate, hostOverrun, micUnder, micOver, writeError;
   explicit Worker(std::shared_ptr<Core> core) : c(std::move(core)), sh(*c->sh) {}
 
   // Returns the host's answer, or 0 if there is no host to ask.
@@ -60,42 +64,67 @@ struct Worker {
     if (!tell(kAsioResetRequest, "reset")) logf(LogLevel::Error, "the host does not accept reset requests; restart its audio by hand");
   }
 
-  void drainLog() {
+  void publishStatus() {
+    StreamStatus s;
+    std::shared_ptr<Engine> e;
+    { std::lock_guard g(c->st); s = c->stream; e = c->engine.lock(); }
+    if (!e) { status.clear(); return; }
+    // The host shows whether it uses outputReady only once it runs, which changes the delay.
+    if (s.hasOut) s.outLatency = (s.sharedOut || s.sharedIn ? s.period + s.frames : s.frames) + (sh.readyMode ? 0 : s.frames) + kUsbPipelineFrames;
+    const Stats& st = e->stats();
+    s.running = e->running();
+    s.late = st.late;
+    s.dropouts = st.missed + st.hostLate + st.writeErr;
+    status.publish(s);
+  }
+
+  bool streaming() {
+    std::lock_guard g(c->st);
+    const auto e = c->engine.lock();
+    return e && e->running();
+  }
+
+  void drainLog(bool ended) {
     LogRec r;
-    int n = 0;
     while (sh.popLog(r)) {
-      if (++n > 40 && r.ev != Ev::Lost && r.ev != Ev::Mode) continue;  // do not flood the file
       const long long b = r.block;
       switch (r.ev) {
-        case Ev::Late: logf(LogLevel::Info, "block %lld: event after %.2f ms instead of %.2f", b, r.a, r.b); break;
-        case Ev::HostLate: logf(LogLevel::Info, "block %lld: the host was not ready in time, sent silence", b); break;
-        case Ev::HostOverrun: logf(LogLevel::Info, "block %lld: the host took %.2f ms of %.2f", b, r.a, r.b); break;
-        case Ev::MicUnder: logf(LogLevel::Info, "block %lld: mic data was late, added one block of reserve", b); break;
-        case Ev::MicOver: logf(LogLevel::Info, "block %lld: dropped surplus mic data (%.0f samples waiting)", b, r.a); break;
+        case Ev::Late: late.add(b, r.a, r.b); break;
+        case Ev::HostLate: hostLate.add(b, r.a, r.b); break;
+        case Ev::HostOverrun: hostOverrun.add(b, r.a, r.b); break;
+        case Ev::MicUnder: micUnder.add(b, r.a, r.b); break;
+        case Ev::MicOver: micOver.add(b, r.a, r.b); break;
+        case Ev::WriteError: writeError.add(b, r.a, r.b); break;
         case Ev::MicPhase: logf(LogLevel::Info, "mic packets arrive %.2f ms before the output event, reserve %.0f samples", r.a, r.b); break;
         case Ev::MicTimeout: logf(LogLevel::Error, "block %lld: the microphone stopped (0x%08X); output continues", b, (unsigned)r.a); break;
         case Ev::Mode: logf(LogLevel::Info, "block %lld: the host %s outputReady", b, r.a != 0 ? "uses" : "stopped using"); break;
         case Ev::Lost: logf(LogLevel::Error, "block %lld: the stream stopped (0x%08X), last event %.0f ms ago", b, (unsigned)r.a, r.b); break;
-        case Ev::WriteError: logf(LogLevel::Info, "block %lld: the device refused a buffer (0x%08X)", b, (unsigned)r.a); break;
         case Ev::Pipeline: logf(LogLevel::Info, "device clock: a new block starts to play %.0f samples after its event (buffer %.0f)", r.a, r.b); break;
         case Ev::Preroll: logf(LogLevel::Info, "running after %lld start-up events (%.1f ms)%s", b, r.a, r.b != 0 ? ", host uses outputReady" : ""); break;
       }
     }
-    if (n > 40) logf(LogLevel::Info, "%d more stream messages not shown", n - 40);
+    const ULONGLONG now = GetTickCount64();
+    const auto write = [&](Repeats& e, auto text) {
+      if (!e.due(now, ended)) return;
+      char what[120];
+      text(what, e);
+      if (e.count == 1) logf(LogLevel::Info, "block %lld: %s", (long long)e.first, what);
+      else logf(LogLevel::Info, "blocks %lld to %lld: %u times: %s", (long long)e.first, (long long)e.last, e.count, what);
+      e.written(now, ended);
+    };
+    using Text = char[120];
+    write(late, [](Text& t, const Repeats& e) { _snprintf_s(t, _TRUNCATE, "event after %s%.2f ms instead of %.2f", e.count > 1 ? "up to " : "", e.worst, e.limit); });
+    write(hostLate, [](Text& t, const Repeats&) { strcpy_s(t, "the host was not ready in time, sent silence"); });
+    write(hostOverrun, [](Text& t, const Repeats& e) { _snprintf_s(t, _TRUNCATE, "the host took %s%.2f ms of %.2f", e.count > 1 ? "up to " : "", e.worst, e.limit); });
+    write(micUnder, [](Text& t, const Repeats&) { strcpy_s(t, "mic data was late, added one block of reserve"); });
+    write(micOver, [](Text& t, const Repeats& e) { _snprintf_s(t, _TRUNCATE, "dropped surplus mic data (%s%.0f samples waiting)", e.count > 1 ? "up to " : "", e.worst); });
+    write(writeError, [](Text& t, const Repeats& e) { _snprintf_s(t, _TRUNCATE, "the device refused a buffer (0x%08X)", (unsigned)e.worst); });
     if (const uint32_t d = sh.dropped.exchange(0)) logf(LogLevel::Info, "%u stream messages lost", d);
-  }
-
-  Devices rediscover() {
-    Config cfg;
-    { std::lock_guard g(c->st); cfg = c->cfg; }
-    Devices d = c->plat->discover(cfg);
-    std::lock_guard g(c->st);
-    c->dev = d;
-    return d;
   }
 
   void run() {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    tidyLogs();
     {
       auto shp = c->sh;
       auto watch = c->plat->watch([shp](bool format) { shp->notify(format ? kFormatChanged : kEndpointChanged); });
@@ -118,14 +147,15 @@ struct Worker {
                                                tChange || tConfig ? 50 : waiting || c->hasBuffers ? 250 : INFINITE);
         if (c->quit) break;
         if (w == WAIT_OBJECT_0 + 1) { FindNextChangeNotification(dir); tConfig = GetTickCount64(); }
-        drainLog();
+        drainLog(!streaming());
+        publishStatus();
         const uint32_t f = sh.flags.exchange(0);
         const ULONGLONG now = GetTickCount64();
 
         if ((f & kLost) && sh.lossActive) {
           waiting = true; sentLate = false; tLost = now; tPoll = 0;
           if (now - tReset >= delay + kStableMs) delay = 0;  // it had been running well
-          const Devices d = rediscover();
+          const Devices d = c->rediscover();
           wasActive = d.render.active();
           const std::string msg = d.render.active() ? "BTD 700 stopped responding. The driver has asked the host to restart it."
                                                     : describeProblem(false, d.render.state, {});
@@ -141,7 +171,7 @@ struct Worker {
         if (waiting && !sh.lossActive) waiting = false;  // the host already recovered by itself
         if (waiting && (now - tPoll >= 1000 || (wasActive && now - tReset >= delay))) {
           tPoll = now;
-          const bool active = rediscover().render.active();
+          const bool active = c->rediscover().render.active();
           if (active && !wasActive) delay = std::min<ULONGLONG>(delay, 1000);  // it came back: no need for a long delay
           wasActive = active;
           if (active) {
@@ -158,7 +188,7 @@ struct Worker {
         }
         if (tChange && now - tChange >= 200) {
           tChange = 0;
-          const bool mic = rediscover().capture.active();
+          const bool mic = c->rediscover().capture.active();
           bool want;
           { std::lock_guard g(c->st); want = c->cfg.enableMic; }
           if (mic != micWas) micResetUsed = false;
@@ -172,8 +202,13 @@ struct Worker {
           { std::lock_guard g(c->st); changed = !(n == c->cfg); c->cfg = n; }
           if (changed) {
             logf(LogLevel::Info, "settings changed");
-            rediscover();
-            if (c->hasBuffers) reset("settings changed");
+            const bool active = c->rediscover().render.active();
+            if (c->hasBuffers) {
+              if (!active) sh.lossActive = true;  // the host cannot reopen now, so ask again once the output is there
+              waiting = !active;
+              if (waiting) { sentLate = true; wasActive = false; tPoll = now; }
+              reset("settings changed");
+            }
           }
         }
         if ((f & kFormatChanged) && c->hasBuffers && c->usesShared) reset("the Windows format or exclusive-mode setting changed");
@@ -190,7 +225,7 @@ struct Worker {
         if (f & kLatencyChanged) tell(kAsioLatenciesChanged, "latencies changed");
         if ((f & kOverload) && now - tOverload >= 1000) { tOverload = now; tell(kAsioOverload, "overload"); }
       }
-      drainLog();
+      drainLog(true);
       if (haveDir) FindCloseChangeNotification(dir);
     }
     CoUninitialize();
@@ -221,5 +256,3 @@ void stopWorker(Core& c, HANDLE thread) {
   if (!inCall && GetThreadId(thread) != GetCurrentThreadId()) WaitForSingleObject(thread, 1000);
   CloseHandle(thread);
 }
-
-

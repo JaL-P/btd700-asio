@@ -26,12 +26,7 @@ struct PanelStatus {
   Config cfg;
   Devices dev;
   std::string error;
-  uint32_t rate = 48000, frames = 0;
-  bool shared = false, running = false;
-  uint64_t glitches = 0, late = 0;
-  int32_t inLatency = 0, outLatency = 0;
+  uint32_t rate = 48000;  // the live stream state comes from readStreams()
   Grid grid{};
 };
 void showPanel(HWND owner, const PanelStatus& s);
-
-

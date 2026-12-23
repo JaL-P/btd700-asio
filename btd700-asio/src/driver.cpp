@@ -24,10 +24,6 @@
 
 std::atomic<long> g_objects{0};
 
-// Extra delay of the USB path beyond the device buffer, in samples. Only a value measured from the device
-// clock belongs here (the log prints that measurement at every start); see DESIGN.md section 9.
-static constexpr uint32_t kUsbPipelineFrames = 0;
-
 Btd700Asio::Btd700Asio(std::shared_ptr<IPlatform> p) : core_(std::make_shared<Core>(std::move(p))) { g_objects++; }
 
 Btd700Asio::~Btd700Asio() {
@@ -63,10 +59,7 @@ ASIOError Btd700Asio::fail(ASIOError e, const std::string& msg) {
 }
 
 ASIOError Btd700Asio::openFailed(const OpenError& e, bool capture) {
-  Config cfg;
-  { std::lock_guard g(core_->st); cfg = core_->cfg; }
-  const Devices d = core_->plat->discover(cfg);  // the state may explain the failure
-  { std::lock_guard g(core_->st); core_->dev = d; }
+  const Devices d = core_->rediscover();  // the state may explain the failure
   const EpState st = capture ? d.capture.state : d.render.state;
   const std::string msg = describeProblem(capture, st, e);
   logf(LogLevel::Error, "open failed: 0x%08X, endpoint state %d", (unsigned)e.hr, (int)st);
@@ -85,6 +78,7 @@ bool Btd700Asio::takeSnapshot() {
   const bool shared = ri.shared || ci.shared;
   const bool changed = period_.exchange(period) != period;
   core_->usesShared = shared;
+  sharedOut_ = ri.shared; sharedIn_ = ci.shared;
   return (shared_.exchange(shared) != shared) || changed;
 }
 
@@ -101,13 +95,28 @@ int Btd700Asio::outputs() {
   return core_->dev.render.active() ? 2 : 0;
 }
 
+// Takes over the SampleRate setting when it is new, so that it does not undo a rate the host chose. Needs ctl_ and no buffers.
+void Btd700Asio::applyDefaultRate() {
+  std::lock_guard g(core_->st);
+  const uint32_t want = (uint32_t)core_->cfg.sampleRate;
+  if (want == defaultRate_) return;
+  defaultRate_ = want;
+  const int i = rateIndex(want);
+  if (i < 0 || !core_->dev.rateOk[i]) {
+    logf(LogLevel::Error, "the default sample rate %u is not available, staying at %u", want, rate_.load());
+    return;
+  }
+  rate_ = want;
+  logf(LogLevel::Info, "default sample rate %u", want);
+}
+
 ASIOBool Btd700Asio::init(void* sysHandle) try {
   std::lock_guard g(ctl_);
   hwnd_ = (HWND)sysHandle;
   if (init_ && eng_) return ASIOTrue;
   ensureConfigFile();
   const Config cfg = loadConfig();
-  const Devices d = core_->plat->discover(cfg);
+  const Devices d = core_->plat->discover(cfg, L"");
   { std::lock_guard s(core_->st); core_->cfg = cfg; core_->dev = d; core_->error.clear(); }
   wchar_t exe[MAX_PATH] = L"";
   GetModuleFileNameW(nullptr, exe, MAX_PATH);
@@ -118,6 +127,7 @@ ASIOBool Btd700Asio::init(void* sysHandle) try {
     fail(ASE_NotPresent, describeProblem(false, d.render.state, {}));
     return ASIOFalse;
   }
+  applyDefaultRate();
   if (!worker_) worker_ = startWorker(core_);
   init_ = true;
   return ASIOTrue;
@@ -193,6 +203,7 @@ ASIOError Btd700Asio::setSampleRate(ASIOSampleRate r) {
   if (l && !eng_->running() && !hasIn_ && sizeValid(grid(n), (ASIOInt32)frames_)) {
     eng_->setRate(n);  // buffers exist but nothing runs: the next start opens the device at the new rate
     rate_ = n;
+    publishStream();
     logf(LogLevel::Info, "sample rate %u for the existing buffers", n);
     return ASE_OK;
   }
@@ -261,8 +272,7 @@ ASIOError Btd700Asio::createBuffers(ASIOBufferInfo* b, ASIOInt32 n, ASIOInt32 si
 
   Config cfg;
   { std::lock_guard s(core_->st); cfg = core_->cfg; }
-  const Devices d = core_->plat->discover(cfg);
-  { std::lock_guard s(core_->st); core_->dev = d; }
+  const Devices d = core_->rediscover();
 
   for (ASIOInt32 i = 0; i < n; i++) {
     const bool in = b[i].isInput != 0;
@@ -305,14 +315,26 @@ ASIOError Btd700Asio::createBuffers(ASIOBufferInfo* b, ASIOInt32 n, ASIOInt32 si
   hasIn_ = p.in; hasOut_ = wantOut;
   active_ = (p.out[0] ? 1u : 0u) | (p.out[1] ? 2u : 0u) | (p.in ? 4u : 0u);
   frames_ = p.frames;
+  { std::lock_guard s(core_->st); core_->inUse = d.render.id; }
   core_->hasBuffers = true;
-  SetEvent(core_->sh->workerEvent);
+  publishStream();
   core_->setError("");
   logf(LogLevel::Info, "buffers created: %u samples (%.2f ms) at %u Hz, outputs %d, microphone %s, host %s time info", p.frames,
        1000.0 * p.frames / p.rate, p.rate, (int)p.out[0] + (int)p.out[1], p.in ? "open" : "not opened", timeInfo ? "uses" : "does not use");
   return ASE_OK;
 } catch (const std::exception&) {
   return ASE_NoMemory;
+}
+
+void Btd700Asio::publishStream() {
+  ASIOInt32 in = 0, out = 0;
+  getLatencies(&in, &out);
+  StreamStatus s;
+  s.rate = rate_; s.frames = frames_; s.period = period_;
+  s.hasOut = hasOut_; s.sharedOut = sharedOut_; s.sharedIn = sharedIn_;
+  s.outLatency = (uint32_t)out;
+  { std::lock_guard g(core_->st); core_->stream = s; core_->engine = eng_; }
+  SetEvent(core_->sh->workerEvent);
 }
 
 void Btd700Asio::disposeLocked() {
@@ -323,8 +345,11 @@ void Btd700Asio::disposeLocked() {
   active_ = 0;
   eng_.reset();
   core_->hasBuffers = false;
+  { std::lock_guard s(core_->st); core_->inUse.clear(); core_->engine.reset(); }
+  SetEvent(core_->sh->workerEvent);
   frames_ = 0;
   if (const uint32_t r = pendingRate_.exchange(0)) rate_ = r;
+  applyDefaultRate();
   // Give a message that is on its way to the host a moment to finish. Waiting longer could deadlock a host
   // that disposes from inside our reset request.
   std::unique_lock l(core_->cbM);
@@ -359,6 +384,7 @@ ASIOError Btd700Asio::start() {
   }
   // The streams may have been reopened in another mode or at another rate.
   if (takeSnapshot()) core_->sh->notify(kLatencyChanged);
+  publishStream();
   core_->setError("");
   logf(LogLevel::Info, "started");
   return ASE_OK;
@@ -374,6 +400,7 @@ ASIOError Btd700Asio::stop() {
   if (!eng_) return ASE_InvalidMode;
   const bool ran = eng_->running();
   eng_->stop();
+  SetEvent(core_->sh->workerEvent);
   if (ran) logf(LogLevel::Info, "%s", eng_->summary().c_str());
   return ASE_OK;
 }
@@ -382,16 +409,7 @@ ASIOError Btd700Asio::controlPanel() {
   PanelStatus s;
   { std::lock_guard g(core_->st); s.cfg = core_->cfg; s.dev = core_->dev; s.error = core_->error; }
   s.rate = rate_;
-  s.frames = frames_;
-  s.shared = shared_;
   s.grid = grid(s.rate);
-  if (std::unique_lock l(ctl_, std::try_to_lock); l && eng_) {
-    s.running = eng_->running();
-    const Stats& st = eng_->stats();
-    s.glitches = st.missed + st.hostLate + st.writeErr;
-    s.late = st.late;
-  }
-  getLatencies(&s.inLatency, &s.outLatency);
   showPanel(hwnd_, s);  // saving changes the config file, which the worker notices
   return ASE_OK;
 }
@@ -412,5 +430,3 @@ ASIOError Btd700Asio::outputReady() {
   SetEvent(s.readyEvent);
   return ASE_OK;
 }
-
-

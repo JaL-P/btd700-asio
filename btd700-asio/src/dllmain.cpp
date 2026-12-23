@@ -23,6 +23,9 @@
 #include <olectl.h>
 #include <string>
 
+// Goes into the DLL's manifest (resource 2), which the control panel activates for its own windows.
+#pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+
 static HMODULE g_module;
 static std::atomic<long> g_locks{0};
 
@@ -98,5 +101,3 @@ STDAPI DllRegisterServer() {
   if (e) DllUnregisterServer();
   return HRESULT_FROM_WIN32(e);
 }
-
-

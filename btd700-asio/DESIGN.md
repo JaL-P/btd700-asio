@@ -4,7 +4,7 @@ Goal: the lowest PC-side latency that is measured glitch-free on the Sennheiser 
 
 Status: implemented. This file was updated to match the code and the user's later decisions: the host is Voicemeeter Potato (output A1), playback comes first, and the microphone is off by default. Test results are in README.md.
 
-Paths below are relative to this directory. `..` is the scratch root holding `probe/` and `thirdparty/`.
+Paths below are relative to this directory. `probe/` holds the measurement tools and results, `thirdparty/` the ASIO SDK.
 
 ## 1. Measured facts the design rests on
 
@@ -32,7 +32,7 @@ inline constexpr CLSID CLSID_Btd700Asio =
   {0x7F5CCDC4,0xD3E8,0x41FD,{0xB8,0x1C,0xAD,0xF4,0xC3,0xE3,0x53,0xF2}};
 ```
 
-- SDK path: cache variable `ASIOSDK_DIR`, default `../thirdparty/asiosdk/ASIOSDK`. Only `common/asiosys.h`, `asio.h` and `iasiodrv.h` are included, after `<windows.h>` and `<unknwn.h>`. No SDK source is compiled or copied into the project.
+- SDK path: cache variable `ASIOSDK_DIR`, default `thirdparty/asiosdk/ASIOSDK`. Only `common/asiosys.h`, `asio.h` and `iasiodrv.h` are included, after `<windows.h>` and `<unknwn.h>`. No SDK source is compiled or copied into the project.
 - Licence: SDK 2.3.5 is dual licensed (Steinberg agreement or GPLv3). Personal use is fine; publishing needs one of the two. Port no OpenWave (MIT) or FlexASIO code without its notice.
 - x86 is optional, not in v1. The code must stay x86-clean: a 32-bit build is a second DLL registered through the 32-bit `regsvr32` (WOW6432Node). MSVC gives IASIO `__thiscall`, which is what 32-bit hosts expect.
 
@@ -84,8 +84,8 @@ HKLM\SOFTWARE\ASIO\BTD 700 ASIO                             CLSID="{7F5CCDC4-...
 1. Enumerate render and capture endpoints in the states ACTIVE, DISABLED and UNPLUGGED.
 2. A BTD 700 endpoint has `VID_3542&PID_3001` (case-insensitive) in the property `{b3f8fa53-0004-438e-9003-51a46e139bfc},2`. This was checked with `probe/disc.cpp` and works for inactive endpoints too. It also excludes the MOMENTUM 4, which has the same VID and PID_1000. Fallback if no endpoint has that property: friendly name contains `BTD 700`.
 3. Ignore `NOTPRESENT` endpoints (stale entries from another port exist on this PC). Never hardcode or rely on an ID or the `2-` prefix.
-4. Choose render: config `RenderId` if set, else the best match by state (ACTIVE, DISABLED, UNPLUGGED), and among equals the Windows default. An inactive match is kept for diagnosis.
-5. Choose capture: config `CaptureId`, else the ACTIVE match with the same `PKEY_Device_ContainerId` as render. The mic is optional.
+4. Choose render: config `RenderId` if set, else the dongle whose USB instance ID (`USB\VID_3542&PID_3001\serial`, found by walking up from the endpoint's or HID interface's device node) is in `Dongle` (never replaced by another), else the best match by state (ACTIVE, DISABLED, UNPLUGGED), and among equals the output that buffers exist for, then the Windows default. The container ID is not used: the dongle inherits it from its built-in hub, which has no serial number, so it belongs to the USB port. An inactive match is kept for diagnosis.
+5. Choose capture: config `CaptureId`, else the ACTIVE match on the same dongle as render; none if `RenderId` names an output that is missing. The mic is optional.
 6. Probe formats once with `IsFormatSupported(EXCLUSIVE)` and cache them. If probing fails (not merely "unsupported"), use the section 7 table.
 
 `init(sysHandle)`: accept NULL and keep the HWND only for the panel. It returns ASIOTrue if a render endpoint is ACTIVE, or if only a mic is ACTIVE (input-only). Otherwise it returns ASIOFalse with a section 12 message. It does not open a stream. Calling it twice is harmless.
@@ -245,7 +245,7 @@ Worker thread (MTA, normal priority), alive from `init` to the final release. It
 2. Endpoint ACTIVE: send `kAsioResetRequest` at once. Not ACTIVE: send it when it becomes ACTIVE or after 1 s, whichever is first, and once more when it becomes ACTIVE again while this instance still exists. The loss counts as settled only when `createBuffers` or `start` succeeds. If one of them fails because the device is absent, invalidated or busy, wait again and send another reset. Requests are at least 0, 1, 2, 4 .. 30 s apart; the delay drops to 1 s when the endpoint becomes ACTIVE again, and to 0 after 10 s of healthy running.
 3. `createBuffers` always repeats discovery, so a host that disposes and recreates its buffers recovers. While the endpoint is off it returns `ASE_NotPresent`. A host that fully reloads the driver while the endpoint is off gets a failed `init` with a clear message and must select the driver again later.
 
-Also request a reset for: endpoint format or exclusive-mode setting change (shared mode only), mic added or removed, a pending rate, and a changed config. Ignore default-device changes. Combine triggers within 200 ms.
+Also request a reset for: endpoint format or exclusive-mode setting change (shared mode only), mic added or removed, a pending rate, and a changed config. If the newly chosen output is not ACTIVE, treat that as a loss, so that another request follows when it is. Ignore default-device changes. Combine triggers within 200 ms.
 
 **Sending:** only from the worker, with no lock held, after `kAsioSelectorSupported` confirms the selector. Never tear anything down inside the call. The host may call `stop`, `disposeBuffers` or even the last `Release` from within it: the worker's state is therefore reference-counted, `Release` on the worker thread must not join itself, and the CRT keeps the DLL loaded until threads made with `_beginthreadex` have ended. Host callbacks stay valid for the worker until the final release, so a host that disposed its buffers after a loss is still told when the output returns.
 
@@ -264,10 +264,12 @@ The driver never enables endpoints, changes defaults, closes other apps, or send
 
 ## 13. Config, panel, log
 
-- Config: `%LOCALAPPDATA%\BTD700ASIO\config.ini`, section `[driver]`, all optional: `RenderId`, `CaptureId`, `EnableMic=0`, `PreferredFrames=0` (automatic), `OutputBits=auto`, `AllowShared=1`, `ForceShared=0`, `LogLevel=info`. Invalid values are logged and ignored. The worker watches the directory without subdirectories and requests a reset only if a parsed value really changed.
-- `controlPanel`: a modal dialog owned by `sysHandle` if it is a valid window. It shows device, mode, buffer, PC-side delay with the Bluetooth note, counters and last error, sets the default buffer size and `EnableMic`, and opens `config.ini`. Returns `ASE_OK`.
-- Log: `%LOCALAPPDATA%\BTD700ASIO\logs\btd700asio.log`. The subdirectory keeps log writes from triggering the config watch. UTF-8, timestamp, PID and TID, rotated to `.1` at 1 MB, opened with shared write access because several hosts may log.
-- The audio thread logs only through a preallocated single-producer ring of fixed-size records, drained by the worker every 250 ms. A full ring drops records and counts them.
+**Stream state.** While a host has buffers, the driver's worker writes the stream state every 250 ms to a named block, `Local\BTD700ASIO.stream.N` (`src/status.*`). It is readable by the logged-on user and goes away with the process. The panel polls these blocks every 500 ms, so it shows the same whether it runs in the host or as `btd700_panel.exe`.
+
+- Config: `%LOCALAPPDATA%\BTD700ASIO\config.ini`, section `[driver]`, all optional: `Dongle`, `RenderId`, `CaptureId`, `EnableMic=0`, `PreferredFrames=0` (automatic), `OutputBits=auto`, `AllowShared=1`, `ForceShared=0`, `LogLevel=info`. Invalid values are logged and ignored. The worker watches the directory without subdirectories and requests a reset only if a parsed value really changed.
+- `controlPanel`: a modal dialog owned by `sysHandle` if it is a valid window. Tabs: Status (device, mode, buffer, PC-side delay, capabilities, link, counters and last error), Settings, Info (notes, files) and About. OK applies the Settings tab. Returns `ASE_OK`.
+- Log: `%LOCALAPPDATA%\BTD700ASIO\logs\btd700asio.log`. The subdirectory keeps log writes from triggering the config watch. UTF-8, timestamp, PID and TID, rotated to `.1` at 512 KB under a named mutex, `.1` deleted after 30 days, opened with shared write access because several hosts may log.
+- The audio thread logs only through a preallocated single-producer ring of fixed-size records, drained by the worker every 250 ms. A full ring drops records and counts them. Repeated events are combined per kind (`src/repeats.h`): the first is written at once, the rest as one line every 10 s and when the stream ends.
 - Every `stop` writes a summary: switches, interval p50/p99/max (from a fixed histogram), late, missed, hostLate, hostOverrun, mic counters, R and phase, mode and format.
 
 ## 14. Tests

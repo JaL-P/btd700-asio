@@ -13,12 +13,19 @@ catch { throw "Could not replace $dll. Close every program that uses the driver,
 
 $panelSrc = Join-Path (Split-Path -Parent $Source) 'btd700_panel.exe'
 $panelDst = Join-Path $dir 'btd700_panel.exe'
-if (Test-Path -LiteralPath $panelSrc -PathType Leaf) {
-  Copy-Item -LiteralPath $panelSrc -Destination $panelDst -Force
-}
+if (-not (Test-Path -LiteralPath $panelSrc -PathType Leaf)) { throw "Control panel not found: $panelSrc. Build the whole project first (see README.md)." }
+try { Copy-Item -LiteralPath $panelSrc -Destination $panelDst -Force }
+catch { throw "Could not replace $panelDst. Close the control panel, then try again. ($_)" }
 
 $p = Start-Process -FilePath "$env:SystemRoot\System32\regsvr32.exe" -ArgumentList '/s', "`"$dll`"" -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "regsvr32 failed with exit code $($p.ExitCode)." }
 Write-Host "Installed: $dll"
-if (Test-Path -LiteralPath $panelDst -PathType Leaf) { Write-Host "Control panel: $panelDst" }
+
+$link = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'BTD 700 ASIO Control Panel.lnk'
+$lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+$lnk.TargetPath = $panelDst
+$lnk.WorkingDirectory = $dir
+$lnk.Description = 'Status and settings of the BTD 700 ASIO driver'
+$lnk.Save()
+Write-Host "Control panel: Start menu > BTD 700 ASIO Control Panel"
 Write-Host "Choose 'BTD 700 ASIO' in your audio program (restart the program if it was open)."

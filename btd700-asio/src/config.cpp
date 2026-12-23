@@ -47,10 +47,14 @@ static int getInt(const std::wstring& f, const wchar_t* key, int def, int lo, in
 Config loadConfig() {
   Config c;
   std::wstring f = configPath();
+  c.dongle = get(f, L"Dongle");
   c.renderId = get(f, L"RenderId");
   c.captureId = get(f, L"CaptureId");
   c.enableMic = getInt(f, L"EnableMic", 0, 0, 1) != 0;
   c.preferredFrames = getInt(f, L"PreferredFrames", 0, 0, 2048);
+  const int rate = getInt(f, L"SampleRate", 48000, 0, 1000000);
+  if (rate == 44100 || rate == 48000 || rate == 96000) c.sampleRate = rate;
+  else logf(LogLevel::Error, "config: SampleRate must be 44100, 48000 or 96000, using 48000");
   std::wstring b = get(f, L"OutputBits");
   if (b == L"16") c.outputBits = 16;
   else if (b == L"24") c.outputBits = 24;
@@ -76,6 +80,8 @@ void ensureConfigFile() {
       "; 1 offers the headset microphone as an ASIO input (48 kHz only).\r\n"
       "; Opening it may switch the headphones to mono call quality.\r\n"
       "EnableMic=0\r\n"
+      "; Sample rate a program finds when it opens the driver: 44100, 48000 or 96000. It can still choose another.\r\n"
+      "SampleRate=48000\r\n"
       "; Default buffer size in samples. 0 = automatic (3 ms, the smallest the device accepts).\r\n"
       "; Whole milliseconds are steadiest: 144, 192, 240 or 480 at 48 kHz.\r\n"
       "PreferredFrames=0\r\n"
@@ -89,7 +95,9 @@ void ensureConfigFile() {
       "LogLevel=info\r\n"
       "; Only needed to choose between several dongles: Windows endpoint IDs.\r\n"
       ";RenderId=\r\n"
-      ";CaptureId=\r\n";
+      ";CaptureId=\r\n"
+      "; The dongle chosen in the control panel. Empty means automatic.\r\n"
+      ";Dongle=\r\n";
   DWORD w;
   WriteFile(h, text, sizeof(text) - 1, &w, nullptr);
   CloseHandle(h);
@@ -99,5 +107,3 @@ bool saveConfigValue(const wchar_t* key, const std::wstring& value) {
   ensureConfigFile();
   return WritePrivateProfileStringW(kSec, key, value.c_str(), configPath().c_str()) != 0;
 }
-
-

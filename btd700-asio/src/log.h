@@ -25,9 +25,11 @@ enum class LogLevel { Error = 0, Info = 1, Debug = 2 };
 // %LOCALAPPDATA%\BTD700ASIO, or the BTD700ASIO_DATA_DIR environment variable
 // (used by the tests so they never touch the user's settings).
 std::wstring dataDir();
-std::wstring logPath();
 void setLogLevel(LogLevel l);
+// Uses only the stack, and keeps no file open between lines.
 void logf(LogLevel l, const char* fmt, ...);
+// The log moves to btd700asio.log.1 at this size, replacing the previous one.
+inline constexpr long long kMaxLogBytes = 512 * 1024;
+// Deletes the previous log once it is 30 days old.
+void tidyLogs();
 std::string narrow(const std::wstring& w);
-
-

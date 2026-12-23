@@ -23,5 +23,3 @@
 #include "asiosys.h"
 #include "asio.h"
 #include "iasiodrv.h"
-
-

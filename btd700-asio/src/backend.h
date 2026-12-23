@@ -23,6 +23,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 #include "config.h"
 #include "convert.h"
 
@@ -60,21 +61,37 @@ struct IBackend {  // used on the audio thread only
   virtual HRESULT open(bool capture, uint32_t rate, uint32_t frames, std::unique_ptr<IDeviceStream>& out, OpenError& err) = 0;
 };
 
-enum class EpState { None, Active, Disabled, Unplugged };
+enum class EpState { None, Active, Disabled, Unplugged, Missing };  // Missing: the chosen dongle is not there
 struct EndpointInfo {
   std::wstring id, name;
   EpState state = EpState::None;
+  std::wstring dongle;  // dongleOf() its USB device; the same for all parts of one dongle, empty if unknown
   bool active() const { return state == EpState::Active; }
 };
 struct Devices {
   EndpointInfo render, capture;
   bool rateOk[3] = {true, true, true};  // same order as kRates
   int64_t minPeriod = 0;                // 100 ns units, 0 = unknown
+  std::vector<EndpointInfo> outputs;    // one per dongle, for the control panel
+  std::wstring automatic;               // dongleOf() the one that the automatic choice takes
 };
+
+// Best state first; among equals the Windows default. An empty dongle matches all of them.
+inline const EndpointInfo* bestEndpoint(const std::vector<EndpointInfo>& v, const std::wstring& dongle, const std::wstring& defaultId) {
+  const EndpointInfo* best = nullptr;
+  int bestScore = -1;
+  for (const auto& e : v) {
+    if (!dongle.empty() && _wcsicmp(e.dongle.c_str(), dongle.c_str()) != 0) continue;
+    const int s = (e.state == EpState::Active ? 4 : e.state == EpState::Disabled ? 2 : 0) + (e.id == defaultId);
+    if (s > bestScore) { best = &e; bestScore = s; }
+  }
+  return best;
+}
 
 struct IPlatform {
   virtual ~IPlatform() = default;
-  virtual Devices discover(const Config& c) = 0;
+  // inUse: ID of the output that buffers exist for. The automatic choice stays with it while it is active.
+  virtual Devices discover(const Config& c, const std::wstring& inUse) = 0;
   virtual std::unique_ptr<IBackend> makeBackend(const Devices& d, const Config& c) = 0;
   // Calls changed(formatOnly) from any thread until the returned object is destroyed.
   virtual std::shared_ptr<void> watch(std::function<void(bool)> changed) = 0;
@@ -83,5 +100,3 @@ std::shared_ptr<IPlatform> makeWindowsPlatform();
 
 // User-readable reason why a direction cannot be used.
 std::string describeProblem(bool capture, EpState st, const OpenError& e);
-
-

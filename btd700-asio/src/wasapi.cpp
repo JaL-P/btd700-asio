@@ -226,5 +226,3 @@ class Backend final : public IBackend {
 std::unique_ptr<IBackend> makeWasapiBackend(std::wstring r, std::wstring c, Config cfg) {
   return std::make_unique<Backend>(std::move(r), std::move(c), std::move(cfg));
 }
-
-

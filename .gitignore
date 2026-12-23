@@ -46,3 +46,12 @@ manual-pages/
 thirdparty/asiosdk/
 thirdparty/flexasio-ref/
 thirdparty/openwave/
+
+# Resource compiler and editor leftovers
+*.aps
+RCa*
+RDa*
+
+# Local helper scripts and patches
+tools/
+*.patch

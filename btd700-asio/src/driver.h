@@ -64,7 +64,9 @@ class Btd700Asio final : public IASIO {
   int inputs(uint32_t rate);   // number of inputs offered at this rate
   int outputs();
   void disposeLocked();
+  void applyDefaultRate();
   bool takeSnapshot();         // mode and period of the open streams; true if they changed
+  void publishStream();        // for the control panel; needs ctl_
   void recoveryFailed();       // after a loss: have the worker ask again when the device is available
   bool onAudioThread() const { return core_->sh->onAudioThread(); }
 
@@ -78,10 +80,9 @@ class Btd700Asio final : public IASIO {
   std::shared_ptr<Engine> eng_;
   std::atomic<Engine*> live_{nullptr};  // eng_; only the audio thread may dereference it, because it keeps the engine alive
   std::atomic<uint32_t> rate_{48000}, pendingRate_{0};
+  uint32_t defaultRate_ = 0;  // last SampleRate setting applied; guarded by ctl_
   // Snapshot of the open streams for the getters
   std::atomic<uint32_t> active_{0};  // bits 0 and 1: outputs, bit 2: microphone
   std::atomic<uint32_t> frames_{0}, period_{0};
-  std::atomic<bool> hasIn_{false}, hasOut_{false}, shared_{false};
+  std::atomic<bool> hasIn_{false}, hasOut_{false}, shared_{false}, sharedIn_{false}, sharedOut_{false};
 };
-
-

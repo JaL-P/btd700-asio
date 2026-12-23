@@ -32,6 +32,7 @@
 #include <mutex>
 #include <vector>
 #include "backend.h"
+#include "dongle.h"
 #include "log.h"
 #include "sizes.h"
 #include "wasapi.h"
@@ -64,14 +65,12 @@ bool contains(std::wstring s, const wchar_t* what) {
   return s.find(what) != std::wstring::npos;
 }
 
-struct Found { EndpointInfo e; GUID container{}; };
-
 EpState mapState(DWORD st) {
   return st == DEVICE_STATE_ACTIVE ? EpState::Active : st == DEVICE_STATE_DISABLED ? EpState::Disabled : EpState::Unplugged;
 }
 
-std::vector<Found> list(IMMDeviceEnumerator* en, EDataFlow flow, const std::wstring& wantId) {
-  std::vector<Found> r;
+std::vector<EndpointInfo> list(IMMDeviceEnumerator* en, EDataFlow flow, const std::wstring& wantId) {
+  std::vector<EndpointInfo> r;
   ComPtr<IMMDeviceCollection> col;
   UINT n = 0;
   if (FAILED(en->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE | DEVICE_STATE_DISABLED | DEVICE_STATE_UNPLUGGED, &col)) || FAILED(col->GetCount(&n))) return r;
@@ -81,41 +80,31 @@ std::vector<Found> list(IMMDeviceEnumerator* en, EDataFlow flow, const std::wstr
     LPWSTR id = nullptr;
     DWORD st = 0;
     if (FAILED(col->Item(i, &d)) || FAILED(d->GetId(&id))) continue;
-    Found f;
-    f.e.id = id;
+    EndpointInfo e;
+    e.id = id;
     CoTaskMemFree(id);
     if (FAILED(d->GetState(&st)) || FAILED(d->OpenPropertyStore(STGM_READ, &ps))) continue;
-    f.e.state = mapState(st);
-    f.e.name = str(ps.Get(), PKEY_Device_FriendlyName);
-    if (wantId.empty() ? !contains(str(ps.Get(), kInterfaceKey), L"VID_3542&PID_3001") && !contains(f.e.name, L"BTD 700")
-                       : _wcsicmp(f.e.id.c_str(), wantId.c_str()) != 0)
+    e.state = mapState(st);
+    e.name = str(ps.Get(), PKEY_Device_FriendlyName);
+    const std::wstring usb = str(ps.Get(), kInterfaceKey);  // "{1}." and a device instance ID
+    if (wantId.empty() ? !contains(usb, L"VID_3542&PID_3001") && !contains(e.name, L"BTD 700")
+                       : _wcsicmp(e.id.c_str(), wantId.c_str()) != 0)
       continue;
-    PROPVARIANT v;
-    PropVariantInit(&v);
-    if (SUCCEEDED(ps->GetValue(PKEY_Device_ContainerId, &v)) && v.vt == VT_CLSID && v.puuid) f.container = *v.puuid;
-    PropVariantClear(&v);
-    r.push_back(std::move(f));
+    if (const size_t dot = usb.find(L"}."); dot != std::wstring::npos) e.dongle = dongleOf(usb.substr(dot + 2));
+    r.push_back(std::move(e));
   }
   return r;
 }
 
-// Best state first; among equals the Windows default endpoint.
-const Found* pick(IMMDeviceEnumerator* en, EDataFlow flow, const std::vector<Found>& v, const GUID* container) {
+std::wstring defaultId(IMMDeviceEnumerator* en, EDataFlow flow) {
   std::wstring def;
   ComPtr<IMMDevice> d;
   LPWSTR id = nullptr;
-  if (v.size() > 1 && SUCCEEDED(en->GetDefaultAudioEndpoint(flow, eConsole, &d)) && SUCCEEDED(d->GetId(&id))) {
+  if (SUCCEEDED(en->GetDefaultAudioEndpoint(flow, eConsole, &d)) && SUCCEEDED(d->GetId(&id))) {
     def = id;
     CoTaskMemFree(id);
   }
-  const Found* best = nullptr;
-  int bestScore = -1;
-  for (const Found& f : v) {
-    if (container && f.container != *container) continue;
-    const int s = (f.e.state == EpState::Active ? 4 : f.e.state == EpState::Disabled ? 2 : 0) + (f.e.id == def);
-    if (s > bestScore) { best = &f; bestScore = s; }
-  }
-  return best;
+  return def;
 }
 
 class Watcher final : public IMMNotificationClient {
@@ -156,17 +145,30 @@ struct Watch {
 
 class WindowsPlatform final : public IPlatform {
  public:
-  Devices discover(const Config& c) override {
+  Devices discover(const Config& c, const std::wstring& inUse) override {
     Com com;
     Devices r;
     ComPtr<IMMDeviceEnumerator> en;
     if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&en)))) return r;
-    const auto rs = list(en.Get(), eRender, c.renderId);
+    const auto all = list(en.Get(), eRender, L"");
+    // Audio that is playing does not move when the Windows default does, so the panel must not either.
+    const std::wstring def = !inUse.empty() && c.dongle.empty() && c.renderId.empty() ? inUse : defaultId(en.Get(), eRender);
+    for (const auto& e : all) {
+      const bool listed = std::any_of(r.outputs.begin(), r.outputs.end(), [&](const EndpointInfo& o) { return o.dongle == e.dongle; });
+      if (!e.dongle.empty() && !listed) r.outputs.push_back(*bestEndpoint(all, e.dongle, def));
+    }
+    if (const auto* a = bestEndpoint(all, L"", def)) r.automatic = a->dongle;
+
+    // RenderId and CaptureId are manual overrides; otherwise both directions come from the same dongle.
+    const auto forced = c.renderId.empty() ? std::vector<EndpointInfo>{} : list(en.Get(), eRender, c.renderId);
+    const EndpointInfo* rf = c.renderId.empty() ? bestEndpoint(all, c.dongle, def) : bestEndpoint(forced, L"", def);
+    if (rf) r.render = *rf;
+    else if (!c.renderId.empty()) r.render = {L"", L"Output set by RenderId", EpState::Missing, L""};
+    else if (!c.dongle.empty()) r.render = {L"", L"Chosen BTD 700", EpState::Missing, c.dongle};
     const auto cs = list(en.Get(), eCapture, c.captureId);
-    const Found* rf = pick(en.Get(), eRender, rs, nullptr);
-    const Found* cf = pick(en.Get(), eCapture, cs, rf && c.captureId.empty() ? &rf->container : nullptr);
-    if (rf) r.render = rf->e;
-    if (cf) r.capture = cf->e;
+    // Without the output that RenderId names, there is no telling which microphone belongs to it.
+    const bool anyMic = !c.captureId.empty() || c.renderId.empty() || rf;
+    if (const auto* cf = bestEndpoint(cs, c.captureId.empty() ? r.render.dongle : L"", defaultId(en.Get(), eCapture)); cf && anyMic) r.capture = *cf;
     if (r.render.active()) {
       std::lock_guard g(m_);
       if (cachedId_ != r.render.id) {
@@ -225,6 +227,7 @@ std::string describeProblem(bool cap, EpState st, const OpenError& e) {  // at m
     case EpState::None: return cap ? "BTD 700 microphone not found in Windows." : "BTD 700 not found. Plug in the dongle.";
     case EpState::Disabled: return what + " is disabled in Windows. Enable it in Settings > System > Sound > All sound devices.";
     case EpState::Unplugged: return what + " is not connected. Check the dongle and headphones.";
+    case EpState::Missing: return "The chosen BTD 700 is not connected. Plug it in, or choose another in the control panel.";
     case EpState::Active: break;
   }
   if (e.hr == AUDCLNT_E_DEVICE_IN_USE) return what + " is in use by another app that has exclusive control. Close that app or its audio.";
@@ -236,5 +239,3 @@ std::string describeProblem(bool cap, EpState st, const OpenError& e) {  // at m
     snprintf(b, sizeof b, "%s could not be opened (0x%08X).", what.c_str(), (unsigned)e.hr);
   return b;
 }
-
-

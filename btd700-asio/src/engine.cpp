@@ -599,5 +599,3 @@ std::string Engine::summary() const {
            st_.maxCallbackMs.load(), st_.micAgeMs.load(), sh_->readyMode ? "outputReady" : "delayed");
   return b;
 }
-
-

@@ -19,5 +19,3 @@
 #pragma once
 #include "backend.h"
 std::unique_ptr<IBackend> makeWasapiBackend(std::wstring renderId, std::wstring captureId, Config cfg);
-
-
