@@ -27,7 +27,7 @@ The DLL is not code-signed, so Windows may show an "unknown publisher" or SmartS
 
 ## Settings
 
-Use the driver's control panel, or edit %LOCALAPPDATA%\BTD700ASIO\config.ini. Changes make the driver ask the host for a restart. The log is in logs\btd700asio.log in the same folder.
+Use the driver's control panel (or run `btd700_panel.exe` standalone), or edit %LOCALAPPDATA%\BTD700ASIO\config.ini. Changes make the driver ask the host for a restart. The log is in logs\btd700asio.log in the same folder.
 
 | Rate | Smallest = default | Largest | Step |
 |---|---|---|---|

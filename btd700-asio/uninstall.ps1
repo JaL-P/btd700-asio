@@ -9,5 +9,7 @@ $p = Start-Process -FilePath "$env:SystemRoot\System32\regsvr32.exe" -ArgumentLi
 if ($p.ExitCode -ne 0) { throw "regsvr32 /u failed with exit code $($p.ExitCode)." }
 try { Remove-Item -LiteralPath $dll -Force }
 catch { throw "The driver is unregistered, but $dll is still in use. Close the program using it and run this again. ($_)" }
+$panel = Join-Path $dir 'btd700_panel.exe'
+if (Test-Path -LiteralPath $panel -PathType Leaf) { Remove-Item -LiteralPath $panel -Force }
 if (-not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir }
 Write-Host 'Uninstalled.'

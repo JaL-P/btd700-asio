@@ -23,6 +23,13 @@ target_link_libraries(btdcore PUBLIC ole32 avrt winmm advapi32 user32 shell32 uu
 add_library(btd700_asio SHARED src/dllmain.cpp src/btd700_asio.def src/panel.rc)
 target_link_libraries(btd700_asio PRIVATE btdcore)
 
+add_executable(btd700_panel WIN32 src/panel_app.cpp)
+target_include_directories(btd700_panel PRIVATE src)
+target_include_directories(btd700_panel SYSTEM PRIVATE "${ASIOSDK_DIR}/common")
+target_compile_definitions(btd700_panel PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+target_compile_options(btd700_panel PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8 /EHsc>)
+target_link_libraries(btd700_panel PRIVATE ole32 user32)
+
 add_executable(asio_test_host test/asio_test_host.cpp)
 target_link_libraries(asio_test_host PRIVATE btdcore)
 
