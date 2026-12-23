@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -83,4 +83,5 @@ std::shared_ptr<IPlatform> makeWindowsPlatform();
 
 // User-readable reason why a direction cannot be used.
 std::string describeProblem(bool capture, EpState st, const OpenError& e);
+
 

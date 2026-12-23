@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -76,4 +76,5 @@ inline Reserve decideReserve(double ageMs, double periodMs, uint32_t frames, boo
   if (ageMs >= m && ageMs <= periodMs - m) return {0, 0};
   return justArrived ? Reserve{frames, 0} : Reserve{0, frames};
 }
+
 

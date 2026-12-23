@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -55,4 +55,5 @@ BEGIN
     VALUE "Translation", 0x409, 1200
   END
 END
+
 

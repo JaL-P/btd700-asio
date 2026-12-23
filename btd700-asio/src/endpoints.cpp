@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -236,4 +236,5 @@ std::string describeProblem(bool cap, EpState st, const OpenError& e) {  // at m
     snprintf(b, sizeof b, "%s could not be opened (0x%08X).", what.c_str(), (unsigned)e.hr);
   return b;
 }
+
 

@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -51,4 +51,5 @@ struct Core {
 
 HANDLE startWorker(const std::shared_ptr<Core>& core);  // returns the thread handle
 void stopWorker(Core& core, HANDLE thread);              // never waits for a host that is inside a callback
+
 

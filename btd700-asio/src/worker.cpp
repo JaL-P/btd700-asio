@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -221,4 +221,5 @@ void stopWorker(Core& c, HANDLE thread) {
   if (!inCall && GetThreadId(thread) != GetCurrentThreadId()) WaitForSingleObject(thread, 1000);
   CloseHandle(thread);
 }
+
 

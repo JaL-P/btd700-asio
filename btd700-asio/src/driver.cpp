@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -412,4 +412,5 @@ ASIOError Btd700Asio::outputReady() {
   SetEvent(s.readyEvent);
   return ASE_OK;
 }
+
 

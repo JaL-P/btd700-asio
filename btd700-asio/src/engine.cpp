@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -599,4 +599,5 @@ std::string Engine::summary() const {
            st_.maxCallbackMs.load(), st_.micAgeMs.load(), sh_->readyMode ? "outputReady" : "delayed");
   return b;
 }
+
 

@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -64,4 +64,5 @@ inline void writeStereo(uint8_t* dst, const int32_t* const src[2], uint32_t fram
 }
 
 inline int32_t fromPcm16(int16_t x) { return (int32_t)x * 65536; }
+
 

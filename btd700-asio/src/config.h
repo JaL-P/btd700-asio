@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -35,4 +35,5 @@ std::wstring configPath();
 Config loadConfig();
 void ensureConfigFile();  // writes a commented default if there is none
 bool saveConfigValue(const wchar_t* key, const std::wstring& value);
+
 

@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -27,4 +27,5 @@ inline constexpr wchar_t kClsidText[] = L"{7F5CCDC4-D3E8-41FD-B81C-ADF4C3E353F2}
 inline constexpr char kDriverName[] = "BTD 700 ASIO";  // at most 31 characters
 inline constexpr wchar_t kDriverNameW[] = L"BTD 700 ASIO";
 inline constexpr long kDriverVersion = 1;
+
 

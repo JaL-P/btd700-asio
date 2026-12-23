@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -141,4 +141,5 @@ class Engine : public std::enable_shared_from_this<Engine> {
   std::vector<uint32_t> hist_;  // 10 us bins
   uint64_t histCount_ = 0;
 };
+
 

@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -19,4 +19,5 @@
 #pragma once
 #include "backend.h"
 std::unique_ptr<IBackend> makeWasapiBackend(std::wstring renderId, std::wstring captureId, Config cfg);
+
 

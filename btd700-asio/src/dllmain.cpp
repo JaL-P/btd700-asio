@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -98,4 +98,5 @@ STDAPI DllRegisterServer() {
   if (e) DllUnregisterServer();
   return HRESULT_FROM_WIN32(e);
 }
+
 

@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -22,4 +22,5 @@
 #define IDC_MIC 1002
 #define IDC_FRAMES 1003
 #define IDC_OPENCFG 1004
+
 

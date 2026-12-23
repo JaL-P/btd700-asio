@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -33,4 +33,5 @@ struct PanelStatus {
   Grid grid{};
 };
 void showPanel(HWND owner, const PanelStatus& s);
+
 

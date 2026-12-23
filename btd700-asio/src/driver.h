@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -83,4 +83,5 @@ class Btd700Asio final : public IASIO {
   std::atomic<uint32_t> frames_{0}, period_{0};
   std::atomic<bool> hasIn_{false}, hasOut_{false}, shared_{false};
 };
+
 

@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -43,4 +43,5 @@ inline Grid gridFor(uint32_t rate, int64_t minPeriod, int preferredFrames) {
   return g;
 }
 inline bool sizeValid(const Grid& g, int32_t n) { return n >= g.min && n <= g.max && (n - g.min) % g.step == 0; }
+
 

@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -226,4 +226,5 @@ class Backend final : public IBackend {
 std::unique_ptr<IBackend> makeWasapiBackend(std::wstring r, std::wstring c, Config cfg) {
   return std::make_unique<Backend>(std::move(r), std::move(c), std::move(cfg));
 }
+
 

@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -28,4 +28,5 @@ std::wstring dataDir();
 void setLogLevel(LogLevel l);
 void logf(LogLevel l, const char* fmt, ...);
 std::string narrow(const std::wstring& w);
+
 

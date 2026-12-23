@@ -1,5 +1,5 @@
 // BTD 700 ASIO driver
-// Copyright (C) 2026 Jack
+// Copyright (C) 2026 JaLP
 //
 // This file is part of BTD 700 ASIO.
 //
@@ -108,4 +108,5 @@ void showPanel(HWND owner, const PanelStatus& s) {
   if (DialogBoxParamW(mod, MAKEINTRESOURCEW(IDD_PANEL), IsWindow(owner) ? owner : nullptr, proc, (LPARAM)&s) < 0)
     logf(LogLevel::Error, "the control panel could not be shown (error %lu)", GetLastError());
 }
+
 
