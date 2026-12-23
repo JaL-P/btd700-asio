@@ -1,0 +1,32 @@
+cmake_minimum_required(VERSION 3.24)
+project(btd700_asio LANGUAGES CXX RC)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+set(ASIOSDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/asiosdk/ASIOSDK" CACHE PATH "Steinberg ASIO SDK root")
+if(NOT EXISTS "${ASIOSDK_DIR}/common/iasiodrv.h")
+  message(FATAL_ERROR "ASIO SDK headers not found. Set ASIOSDK_DIR to the SDK root.")
+endif()
+
+add_library(btdcore STATIC
+  src/config.cpp src/log.cpp src/endpoints.cpp src/wasapi.cpp
+  src/engine.cpp src/worker.cpp src/driver.cpp src/panel.cpp)
+target_include_directories(btdcore PUBLIC src)
+target_include_directories(btdcore SYSTEM PUBLIC "${ASIOSDK_DIR}/common")
+target_compile_definitions(btdcore PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+target_compile_options(btdcore PUBLIC $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8 /EHsc>)
+target_link_libraries(btdcore PUBLIC ole32 avrt winmm advapi32 user32 shell32 uuid mincore)
+
+add_library(btd700_asio SHARED src/dllmain.cpp src/btd700_asio.def src/panel.rc)
+target_link_libraries(btd700_asio PRIVATE btdcore)
+
+add_executable(asio_test_host test/asio_test_host.cpp)
+target_link_libraries(asio_test_host PRIVATE btdcore)
+
+add_executable(unit test/unit.cpp)
+target_link_libraries(unit PRIVATE btdcore)
+enable_testing()
+add_test(NAME unit COMMAND unit)

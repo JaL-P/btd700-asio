@@ -1,0 +1,48 @@
+# Build output
+build/
+Release/
+x64/
+Debug/
+
+# Installer output (kept out of the repo for now)
+dist/
+*.iss
+
+# Binaries and build artifacts
+*.exe
+*.dll
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.idb
+
+# Visual Studio
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcproj
+*.log
+
+# Generated panel screenshot
+panel.png
+
+# Python
+tools/venv/
+__pycache__/
+*.pyc
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Development scratch (reference/test artifacts, not part of the release)
+probe/
+review/
+manual-pages/
+
+# Third-party references (obtain separately per their own licences)
+thirdparty/asiosdk/
+thirdparty/flexasio-ref/
+thirdparty/openwave/

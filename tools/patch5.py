@@ -1,0 +1,10 @@
+import sys
+p=sys.argv[1]; s=open(p,encoding='utf-8').read()
+i=s.index("- OUTPUT STATUS (supersedes"); j=s.index("- Shared mode is fixed at 10 ms on both endpoints.")
+s=s[:i]+"""- OUTPUT STATUS (supersedes the research report where they differ): the BTD 700 output is free and enabled. Measured with silence, exclusive event-driven (probe/lat.cpp, lat3.cpp, lat2.txt, lat3.txt): 1 and 2 ms are rejected (0x88890020). 3 ms (144 frames at 48 kHz) is stable: 45 s at 48k/24 with every interval on time after the first. Output + mic together at 3 ms ran 12 s cleanly, and both device clocks measured the same rate (+18 ppm vs QPC), so they appear to share a clock and need no resampler. 96k/24 output at 3 ms ran 8 s cleanly. These were event-timing tests with silence under light load, not listening tests or tests under CPU load.
+- START-UP QUIRK: the first render event arrives ~0.4 ms after Start and the second one ~4 ms later than one period. It happened in every run where it was located, at 3, 4 and 5 ms. Handle it with silent pre-roll before the first host buffer switch, and exclude start-up from xrun counts and sample-position timing.
+- DEFAULT: 3 ms (144 frames at 48 kHz), with larger sizes selectable. Repeat the stability check through the finished driver, including output + mic, and raise the default only if that measurably glitches.
+- Earlier, at 14:45:41, the render endpoint became DEVICE_STATE_DISABLED (2) mid-stream, cause unknown; the user has re-enabled it. Events simply stopped (wait timeouts) and Activate then returned 0x88890004 AUDCLNT_E_DEVICE_INVALIDATED. The driver MUST survive this: detect timeouts/invalidation, stop cleanly, never use the result of a failed Activate, request a host reset, and recover once the endpoint is active again. Give clear, distinct error messages for 'output disabled in Windows' and 'in use by another app'.
+- Do NOT enable or disable endpoints, or close, kill or reconfigure Voicemeeter or any user app. Check the endpoint state before each output test; if it is disabled or busy, say so plainly and test everything else.
+"""+s[j:]
+open(p,'w',encoding='utf-8',newline='\n').write(s)
