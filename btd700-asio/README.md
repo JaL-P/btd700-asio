@@ -88,5 +88,6 @@ Not tested: other hosts, long sessions, unplugging or disabling the real output 
 
 BTD 700 ASIO is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 
-Only three headers of the Steinberg ASIO SDK are used (siosys.h, sio.h, iasiodrv.h); they are not copied into this project. The SDK is licensed under either the proprietary Steinberg ASIO License or GPLv3. Private use is fine. To publish this driver, sign the Steinberg agreement or release it under GPLv3. ASIO is a trademark of Steinberg Media Technologies GmbH. This project is not connected with Sennheiser or Steinberg.
+Only three headers of the Steinberg ASIO SDK are used (siosys.h, sio.h, iasiodrv.h); they are not copied into this project. Because this driver is released under GPLv3, the ASIO SDK headers may be used under the SDK's GPLv3 licensing option. ASIO is a trademark of Steinberg Media Technologies GmbH. This project is not connected with Sennheiser or Steinberg.
+
 

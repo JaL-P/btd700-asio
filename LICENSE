@@ -23,7 +23,9 @@ Notes
 
 - The Steinberg ASIO SDK headers (asiosys.h, asio.h, iasiodrv.h) are
   included by reference only; no SDK source is copied into this project.
-  The SDK itself is dual-licensed under the Steinberg ASIO License or
-  GPLv3 (see thirdparty/asiosdk/ASIOSDK/LICENSE.txt).
+  Because this driver is released under GPLv3, the ASIO SDK headers may
+  be used under the SDK's GPLv3 licensing option.
+  (see thirdparty/asiosdk/ASIOSDK/LICENSE.txt).
 - ASIO is a trademark of Steinberg Media Technologies GmbH.
 - This project is not connected with Sennheiser or Steinberg.
+
