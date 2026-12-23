@@ -42,9 +42,8 @@ BEGIN
   AUTOCHECKBOX "Offer the microphone (may switch the headphones to mono call quality)", IDC_MIC, 20, 211, 390, 12, WS_TABSTOP
 
   GROUPBOX "Files", -1, 10, 246, 410, 34
-  LTEXT "Open:", -1, 20, 260, 32, 12
-  LTEXT "Configuration file", IDC_CONFIG_LINK, 57, 260, 132, 12, SS_NOTIFY | WS_TABSTOP
-  LTEXT "Log file", IDC_LOG_LINK, 205, 260, 80, 12, SS_NOTIFY | WS_TABSTOP
+  PUSHBUTTON "Open settings folder", IDC_OPEN_SETTINGS_FOLDER, 20, 258, 132, 16, WS_TABSTOP
+  PUSHBUTTON "Open logs folder", IDC_OPEN_LOG_FOLDER, 160, 258, 105, 16, WS_TABSTOP
 
   DEFPUSHBUTTON "OK", IDOK, 300, 285, 57, 15
   PUSHBUTTON "Cancel", IDCANCEL, 363, 285, 57, 15

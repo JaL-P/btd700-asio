@@ -26,7 +26,6 @@
 namespace {
 struct PanelUi {
   const PanelStatus* status = nullptr;
-  HFONT linkFont = nullptr;
 };
 
 PanelUi* ui(HWND h) {
@@ -63,11 +62,14 @@ void setState(HWND h, int control, const EndpointInfo& e, bool enabled) {
   SetDlgItemTextW(h, control, enabled ? stateText(e) : L"Deactivated");
 }
 
-void setLinkFont(HWND h, int control, HFONT font) {
-  SendDlgItemMessageW(h, control, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+void openFile(HWND h, const std::wstring& path) {
+  const HINSTANCE result = ShellExecuteW(h, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  if (reinterpret_cast<INT_PTR>(result) <= 32)
+    MessageBoxW(h, (L"Could not open:\n" + path).c_str(), L"BTD 700 ASIO", MB_ICONERROR);
 }
 
-void openFile(HWND h, const std::wstring& path) {
+void openFolder(HWND h, const std::wstring& path) {
+  CreateDirectoryW(path.c_str(), nullptr);
   const HINSTANCE result = ShellExecuteW(h, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
   if (reinterpret_cast<INT_PTR>(result) <= 32)
     MessageBoxW(h, (L"Could not open:\n" + path).c_str(), L"BTD 700 ASIO", MB_ICONERROR);
@@ -92,11 +94,6 @@ INT_PTR CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
       SetDlgItemTextW(h, IDC_DETAILS, statusText(s).c_str());
 
       ensureConfigFile();
-      state->linkFont = CreateFontW(-12, 0, 0, 0, FW_NORMAL, FALSE, TRUE, FALSE, DEFAULT_CHARSET,
-                                    OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                                    DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
-      setLinkFont(h, IDC_CONFIG_LINK, state->linkFont);
-      setLinkFont(h, IDC_LOG_LINK, state->linkFont);
 
       CheckDlgButton(h, IDC_MIC, s.cfg.enableMic ? BST_CHECKED : BST_UNCHECKED);
       const HWND c = GetDlgItem(h, IDC_FRAMES);
@@ -132,29 +129,14 @@ INT_PTR CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         SetBkMode(reinterpret_cast<HDC>(w), TRANSPARENT);
         return reinterpret_cast<INT_PTR>(GetSysColorBrush(COLOR_3DFACE));
       }
-      if (id == IDC_CONFIG_LINK || id == IDC_LOG_LINK) {
-        SetTextColor(reinterpret_cast<HDC>(w), RGB(0, 87, 183));
-        SetBkMode(reinterpret_cast<HDC>(w), TRANSPARENT);
-        return reinterpret_cast<INT_PTR>(GetSysColorBrush(COLOR_3DFACE));
-      }
-      break;
-    }
-    case WM_SETCURSOR: {
-      const HWND control = reinterpret_cast<HWND>(w);
-      const int id = GetDlgCtrlID(control);
-      if (id == IDC_CONFIG_LINK || id == IDC_LOG_LINK) {
-        SetCursor(LoadCursorW(nullptr, IDC_HAND));
-        return TRUE;
-      }
       break;
     }
     case WM_COMMAND:
-      if ((LOWORD(w) == IDC_CONFIG_LINK || LOWORD(w) == IDC_OPENCFG) && (HIWORD(w) == STN_CLICKED || LOWORD(w) == IDC_OPENCFG)) {
+      if (LOWORD(w) == IDC_OPEN_SETTINGS_FOLDER || LOWORD(w) == IDC_OPENCFG) {
         ensureConfigFile();
-        openFile(h, configPath());
-      } else if (LOWORD(w) == IDC_LOG_LINK && HIWORD(w) == STN_CLICKED) {
-        ensureConfigFile();
-        openFile(h, logPath());
+        openFolder(h, dataDir());
+      } else if (LOWORD(w) == IDC_OPEN_LOG_FOLDER) {
+        openFolder(h, dataDir() + L"\\logs");
       } else if (LOWORD(w) == IDOK) {
         const auto& s = *ui(h)->status;
         const bool mic = IsDlgButtonChecked(h, IDC_MIC) == BST_CHECKED;
@@ -172,7 +154,6 @@ INT_PTR CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_NCDESTROY: {
       auto* state = ui(h);
       if (state) {
-        if (state->linkFont) DeleteObject(state->linkFont);
         delete state;
         SetWindowLongPtrW(h, GWLP_USERDATA, 0);
       }
